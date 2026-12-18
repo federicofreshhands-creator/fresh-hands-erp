@@ -695,7 +695,11 @@
       const url = this.urlApp();
       const p = this.pantalla(`
         <h2 class="nube-h">Conectar con la base de datos</h2>
-        <p class="nube-txt">Esto se hace una sola vez. Si te pasaron un <strong>link de invitación</strong>, cerrá esto y abrí ese link: se conecta solo.</p>
+        <p class="nube-txt">Esto se hace una sola vez por dispositivo. Si te pasaron un <strong>link de invitación</strong>, pegalo acá y tocá <em>Conectar con el link</em>.</p>
+        <div class="form-group"><label>Link de invitación</label><input id="n-link" placeholder="https://…#conectar=…" autocomplete="off"></div>
+        <div class="nube-error" id="n-link-err" hidden></div>
+        <button class="btn btn-primary nube-ancho" id="n-conectar-link">Conectar con el link</button>
+        <p class="nube-txt" style="margin-top:18px">Si sos quien configura la base por primera vez, seguí estos pasos:</p>
         <ol class="nube-pasos">
           <li><strong>Crear las tablas.</strong> En Supabase entrá a <em>SQL Editor</em> → <em>New query</em>, pegá el código y tocá <em>Run</em>.
             <div><button class="btn btn-sm" id="n-copiar-sql">Copiar código</button> <span class="nube-ok" id="n-sql-ok"></span></div></li>
@@ -719,6 +723,28 @@
       };
       p.querySelector('#n-copiar-url').onclick = () => copiar(url, 'n-url-ok');
       const v = p.querySelector('#n-volver'); if (v) v.onclick = () => location.reload();
+      const probarYGuardar = async (u, k, err) => {
+        if (/^sb_secret_/i.test(k) || /service_role/.test((() => { try { return atob(k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { return ''; } })())) {
+          err.textContent = 'Esa es la clave secreta y no tiene que ir en la app. Copiá la Publishable key (empieza con sb_publishable_).'; err.hidden = false; return;
+        }
+        try {
+          const r = await fetch(u + '/auth/v1/settings', { headers: { apikey: k } });
+          if (!r.ok) throw new Error('La base respondió ' + r.status + '. Revisá que la URL y la key sean del mismo proyecto.');
+        } catch (e) {
+          err.textContent = 'No pude conectar: ' + (e.message || e); err.hidden = false; return;
+        }
+        localStorage.setItem(LS_CONEXION, JSON.stringify({ url: u, key: k }));
+        location.reload();
+      };
+      p.querySelector('#n-conectar-link').onclick = async () => {
+        const err = p.querySelector('#n-link-err');
+        err.hidden = true;
+        const m = /conectar=([A-Za-z0-9_\-]+)/.exec(p.querySelector('#n-link').value.trim());
+        let c = null;
+        if (m) { try { c = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { c = null; } }
+        if (!c || !c.u || !c.k) { err.textContent = 'Ese no parece un link de invitación. Pedile al administrador que te lo mande de nuevo y pegalo completo.'; err.hidden = false; return; }
+        await probarYGuardar(String(c.u).replace(/\/+$/, ''), String(c.k), err);
+      };
       p.querySelector('#n-conectar').onclick = async () => {
         const u = p.querySelector('#n-url').value.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
         const k = p.querySelector('#n-key').value.trim();
